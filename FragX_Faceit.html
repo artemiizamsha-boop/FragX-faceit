@@ -251,7 +251,7 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
     <div class="game"><div class="ico">FX</div><div><strong>FragX — Competitive</strong><span>Профіль → ID гравця</span></div></div>
     <div class="row" style="margin-bottom:8px"><button class="btn small" id="g-pull" type="button">Підтягнути з гри</button><button class="btn ghost small" id="g-open" type="button">Відкрити гру</button></div>
     <p class="err" id="g-err" role="alert"></p>
-    <label class="f" for="g-url">Посилання на гру (файл або URL)<input type="text" id="g-url" autocomplete="off" placeholder="https://.../FragX.html"></label>
+    <label class="f hidden" for="g-url">Посилання на гру (файл або URL)<input type="text" id="g-url" autocomplete="off" placeholder="https://.../FragX.html"></label>
     <p class="hint" style="margin-bottom:14px">Відкрий гру, зайди в профіль і повернись сюди, а тоді натисни «Підтягнути з гри». Або введи дані вручну нижче.</p>
     <form id="f-steam" novalidate>
       <label class="f" for="s-id">ID гравця з гри
@@ -287,7 +287,8 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
     </div>
     <div class="xp" id="elo-box"></div>
     <div id="p-link"></div>
-    <button class="btn" id="to-connect" type="button">Підключити акаунт гри</button>
+    <button class="btn" id="go-game" type="button">Зайти в гру</button>
+    <button class="btn ghost" id="to-connect" type="button" style="margin-top:10px">Підключити акаунт гри</button>
     <h3 class="sec">Щоденні виклики</h3>
     <div id="p-daily"></div>
     <h3 class="sec">Сезон</h3>
@@ -595,6 +596,7 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
     save();err.textContent='';show('v-profile');
   };
   $('to-connect').onclick=function(){show('v-connect')};
+  $('go-game').onclick=function(){location.href=gameLink('faceit=link')};
 
   /* ---------- avatar upload ---------- */
   $('av-btn').onclick=function(){$('av-file').click()};
@@ -740,7 +742,7 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
   }
   function tourFor(lv,q){if(q)return{id:'q'+lv,lv:lv,n:'Катка з ботами',map:['ARENA','DEPOT','MEDINA','DUNE'][lv%4],prize:1000,xp:20+5*lv};return{id:'t'+lv,lv:lv,n:TNAMES[lv-1],map:['ARENA','DEPOT','MEDINA','DUNE'][lv%4],prize:1000,xp:50+10*lv}}
   function myTours(u){var L=u.game?u.level:1,a=[];[L-1,L,L+1].forEach(function(x){if(x>=1&&x<=10)a.push(tourFor(x))});return a}
-  function gameUrl(){var v=LS.get('fx_gameurl2');return (typeof v==='string'&&v.trim())?v.trim():DEFGAME}
+  function gameUrl(){return DEFGAME}
   function fixUrl(v){v=String(v||'').trim();if(!v)return '';if(/^(https?:|file:|\.{0,2}\/)/i.test(v)||/\.html?($|[?#])/i.test(v))return v;if(/^[\w-]+(\.[\w-]+)+(\/|$)/.test(v))return 'https://'+v;return v}
   /* якщо посилання на гру не задано, шукаємо FragX.html на тому ж сервері */
   function launchGame(href,errEl,onFail){
