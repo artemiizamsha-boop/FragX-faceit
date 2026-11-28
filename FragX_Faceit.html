@@ -427,7 +427,7 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
 <script>
 (function(){
   var $=function(id){return document.getElementById(id)};
-  var DEFGAME='https://fragx-server.onrender.com/',FVER='2026.11.28-3';
+  var DEFGAME='https://fragx-server.onrender.com/',FVER='2026.11.28-4';
   var LS={get:function(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},
           set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
   var mem={users:(LS.get('fx_users')||[]).filter(function(u){return u&&typeof u.nick==='string'&&typeof u.mail==='string'&&typeof u.pass==='string'}),session:LS.get('fx_session')||null};
@@ -791,6 +791,7 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
   function parseCode(s){try{return JSON.parse(atob(String(s).trim()))}catch(e){return null}}
   function finishMatch(u,a,b,st){
     rollSeason(u);var m=u.match;
+    if(m&&m.bt){botResult(u,m,a,b,st);return}
     if(m.pt||m.pvp||m.tm){
       var nm=m.tm?'Командний турнір':'Турнір «'+String(m.pvp||(u.pt?u.pt.name:'')).replace(/[<>&"]/g,'')+'»',tmsg='';
       if(m.pvp){u.used=(u.used||[]).concat(m.id).slice(-50)}
@@ -829,9 +830,9 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
   function renderMatch(u){
     var h='',m=u.match,l=u.last;
     if(m){
-      var t=m.tm?{n:tx('Командний турнір')}:m.pt||m.pvp?{n:tx('турнір «{0}»',esc(m.pvp||(u.pt?u.pt.name:'')))}:tourFor(m.lv,m.q);
+      var t=m.bt?{n:(BOTT.filter(function(x){return x.L===m.bt})[0]||{n:'Турнір'}).n}:m.tm?{n:tx('Командний турнір')}:m.pt||m.pvp?{n:tx('турнір «{0}»',esc(m.pvp||(u.pt?u.pt.name:'')))}:tourFor(m.lv,m.q);
       h='<div class="bt"><div class="hd">'+lvlBadge(m.lv)+'<div><b>'+tx('Матч: {0}',m.pt||m.pvp||m.tm?t.n:tx(t.n))+'</b><small>'+(m.room?tx('Онлайн, кімната {0}, до 5 перемог',m.room.toUpperCase()):tx('13 раундів, закладка, до 7 перемог'))+'</small></div></div>'+
-        '<p class="hint" style="text-align:left">'+tx('Зіграй матч у грі й залишайся там. Потім сам зайди сюди: результат підтягнеться, або встав код з гри.')+' '+tx(m.pt||m.pvp||m.tm?'У турнірі ELO не змінюється.':'Поразка забирає рівень.')+'</p>'+
+        '<p class="hint" style="text-align:left">'+tx('Зіграй матч у грі й залишайся там. Потім сам зайди сюди: результат підтягнеться, або встав код з гри.')+' '+tx(m.pt||m.pvp||m.tm||m.bt?'У турнірі ELO не змінюється.':'Поразка забирає рівень.')+'</p>'+
         '<div class="row"><button class="btn sm2" data-mgo="1">'+tx('Повернутись у гру')+'</button><button class="btn ghost sm2" data-mchk="1">'+tx('Перевірити результат')+'</button></div>'+
         '<label class="f" for="m-code">'+tx('Код результату з гри')+'<input type="text" id="m-code" autocomplete="off" placeholder="'+tx('Якщо сам не підтягнувся')+'"></label>'+
         '<div class="row"><button class="btn ghost sm2" data-mcode="1">'+tx('Ввести код')+'</button><button class="btn ghost sm2" data-mff="1">'+tx('Здатись (поразка)')+'</button></div>'+'<div class="row"><button class="btn ghost sm2" data-mcancel="1">'+tx('Скасувати матч (без штрафу)')+'</button></div>'+
@@ -886,8 +887,8 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
       }
     }
     var bs=el.getAttribute('data-bstart'),bp=el.getAttribute('data-bplay');
-    if(bs){botStart(u,+bs);renderTour();return}
-    if(bp){botPlay(u,+bp);renderTour();return}
+    if(bs){if(u.match||!u.game)return;botStart(u,+bs);botPlay(u,+bs);return}
+    if(bp){botPlay(u,+bp);return}
     var c=el.getAttribute('data-claim');
     if(c){var m=MISSIONS.filter(function(x){return x.id===c})[0];if(m&&m.ok(u)&&!u.cl[c]){u.cl[c]=1;addXp(u,m.xp);renderTour();var mm=$('xp-msg');if(!mm.textContent)mm.textContent='+'+m.xp+' XP'}}
   });
@@ -1027,25 +1028,34 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
     $('xp-msg').textContent='';
   }
   function botPlay(u,L){
-    var run=botRun(u,L),T=BOTT.filter(function(x){return x.L===L})[0];
-    if(!run||run.st!=='active')return;
-    var pl=u.game?u.level:1,q=winP(pl,L),me_=0,bot=0;
-    while(me_<5&&bot<5){if(Math.random()<q)me_++;else bot++}
-    var won=me_>bot,name=run.bots[run.r];
-    run.res.push({rd:RND[run.r],bot:name,me:me_,b:bot,won:won});
-    if(won){
-      var gain=10+5*L;
-      run.r++;
-      if(run.r>=3){run.st='won';u.coins=(u.coins||0)+T.coins;addXp(u,gain+T.xp,tx('Турнір виграно! +{0} XP і {1} монет',gain+T.xp,num(T.coins)));}
-      else addXp(u,gain,tx('Перемога {0}:{1} над {2} (+{3} XP)',me_,bot,name,gain));
-    }else{run.st='lost';save();$('xp-msg').textContent=tx('Поразка {0}:{1} від {2}. Спробуй ще раз.',me_,bot,name)}
-    save();
+    var run=botRun(u,L);
+    if(!run||run.st!=='active'||u.match||!u.game)return false;
+    startMatch(u,L,{bt:L,rd:run.r,bot:run.bots[run.r]});return true;
+  }
+  /* результат реального матчу в грі застосовується до сітки турніру з ботами */
+  function botResult(u,m,a,b,st){
+    var L=m.bt,run=botRun(u,L),T=BOTT.filter(function(x){return x.L===L})[0],won=a>b,msg='';
+    u.match=null;
+    if(run&&run.st==='active'&&T){
+      var name=run.bots[run.r]||m.bot||'Bot';
+      run.res.push({rd:RND[run.r],bot:name,me:a,b:b,won:won});
+      if(won){
+        var gain=10+5*L;run.r++;
+        if(run.r>=3){run.st='won';u.coins=(u.coins||0)+T.coins;msg=tx('Турнір виграно! +{0} XP і {1} монет',gain+T.xp,num(T.coins));addXp(u,gain+T.xp,msg)}
+        else{msg=tx('Перемога {0}:{1} над {2} (+{3} XP)',a,b,name,gain);addXp(u,gain,msg)}
+      }else{run.st='lost';msg=tx('Поразка {0}:{1} від {2}. Спробуй ще раз.',a,b,name)}
+    }
+    u.last={n:T?T.n:'Турнір',lv:L,a:a,b:b,win:won,pt:1,from:u.level,to:u.level,d:0,prize:0,st:st};
+    u.hist=u.hist||[];u.hist.unshift({n:(T?T.n:'Турнір')+' · '+tx(RND[Math.min(2,(run&&run.res.length?run.res.length-1:0))]||''),a:a,b:b,win:won,prize:0,from:u.level,to:u.level,d:0,ts:Date.now(),st:st});u.hist=u.hist.slice(0,20);
+    var sb=afterMatch(u,won,st);save();
+    var xm=$('xp-msg');if(xm)xm.textContent=msg+(sb?' · '+tx('Серія! +{0} монет',sb):'');
   }
   function renderBots(u){
     var pl=u.game?u.level:1;
     $('bot-list').innerHTML=BOTT.map(function(T){
       var run=botRun(u,T.L),S=botStats(T.L),p=Math.round(winP(pl,T.L)*100),btn;
       if(!u.game)btn='<button class="btn sm2" data-golink="1">'+tx('Зайти в гру')+'</button>';
+      else if(u.match)btn='<button class="btn ghost sm2" disabled>'+tx('Спершу заверши поточний матч')+'</button>';
       else if(!run||run.st==='idle')btn='<button class="btn sm2" data-bstart="'+T.L+'">'+tx('Почати турнір')+'</button>';
       else if(run.st==='active')btn='<button class="btn sm2" data-bplay="'+T.L+'">'+tx('Грати: {0} проти {1}',tx(RND[run.r]),run.bots[run.r])+'</button>';
       else if(run.st==='won')btn='<button class="btn ghost sm2" data-bstart="'+T.L+'">'+tx('Переможець! Грати ще раз')+'</button>';
