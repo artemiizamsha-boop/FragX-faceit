@@ -250,6 +250,8 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
     <p class="sub">Прив'яжи свій акаунт з гри FragX. ELO ти качаєш тут, у Faceit: старт з 0.</p>
     <div class="game"><div class="ico">FX</div><div><strong>FragX — Competitive</strong><span>Профіль → ID гравця</span></div></div>
     <div class="row" style="margin-bottom:8px"><button class="btn small" id="g-pull" type="button">Підтягнути з гри</button><button class="btn ghost small" id="g-open" type="button">Відкрити гру</button></div>
+    <p class="err" id="g-err" role="alert"></p>
+    <label class="f hidden" for="g-url">Посилання на гру (файл або URL)<input type="text" id="g-url" autocomplete="off" placeholder="https://.../FragX.html"></label>
     <p class="hint" style="margin-bottom:14px">Відкрий гру, зайди в профіль і повернись сюди, а тоді натисни «Підтягнути з гри». Або введи дані вручну нижче.</p>
     <form id="f-steam" novalidate>
       <label class="f" for="s-id">ID гравця з гри
@@ -285,7 +287,8 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
     </div>
     <div class="xp" id="elo-box"></div>
     <div id="p-link"></div>
-    <button class="btn" id="to-connect" type="button">Підключити акаунт гри</button>
+    <button class="btn" id="go-game" type="button">Зайти в гру</button>
+    <button class="btn ghost" id="to-connect" type="button" style="margin-top:10px">Підключити акаунт гри</button>
     <h3 class="sec">Щоденні виклики</h3>
     <div id="p-daily"></div>
     <h3 class="sec">Сезон</h3>
@@ -388,6 +391,7 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
 
     <h3 class="sec">Акаунт гри</h3>
     <div id="st-game"></div>
+    <p class="hint" id="st-ver" style="text-align:left;margin:10px 0 0"></p>
     <form id="f-url" class="sgrp" style="margin-top:14px" novalidate>
       <label class="f" for="st-url">Файл або посилання на гру<input type="text" id="st-url" autocomplete="off" placeholder="FragX.html"></label>
       <p class="ok" id="st-url-msg" role="status"></p>
@@ -423,37 +427,12 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
 <script>
 (function(){
   var $=function(id){return document.getElementById(id)};
+  var DEFGAME='https://fragx-server.onrender.com/',FVER='2026.11.28-4';
   var LS={get:function(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},
           set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-  /* FragX Faceit cloud API */
-  var FX_API = {
-    token: LS.get('fx_token') || '',
-    request: function(path, method, body) {
-      var headers = {'Content-Type':'application/json'};
-      if (FX_API.token) headers.Authorization = 'Bearer ' + FX_API.token;
-      return fetch(path, {method:method || 'GET', headers:headers,
-        body: body === undefined ? undefined : JSON.stringify(body)})
-        .then(function(r){return r.json().catch(function(){return {error:'Bad server response'}}).then(function(d){
-          if(!r.ok) throw new Error(d.error || 'Server error'); return d;
-        })});
-    },
-    persistTimer: null
-  };
   var mem={users:(LS.get('fx_users')||[]).filter(function(u){return u&&typeof u.nick==='string'&&typeof u.mail==='string'&&typeof u.pass==='string'}),session:LS.get('fx_session')||null};
   mem.users.forEach(function(u){if(!u.v2){u.v2=1;u.elo=0;u.level=1}});
-  function save(){
-    LS.set('fx_users',mem.users);LS.set('fx_session',mem.session);
-    var current=me();
-    if(FX_API.token && current){
-      clearTimeout(FX_API.persistTimer);
-      FX_API.persistTimer=setTimeout(function(){
-        var state=Object.assign({},current); delete state.pass; delete state.mail;
-        FX_API.request('/api/state','PUT',{state:state}).catch(function(err){
-          console.warn('FragX cloud save failed:',err.message);
-        });
-      },350);
-    }
-  }
+  function save(){LS.set('fx_users',mem.users);LS.set('fx_session',mem.session)}
   function me(){return mem.users.filter(function(u){return u.nick===mem.session})[0]||null}
 
   /* ---------- i18n: ключ = український текст, значення = [en,pl,de,cs] ---------- */
@@ -559,21 +538,17 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
 
   /* ---------- register ---------- */
   window.addEventListener('error',function(ev){var r=$('r-err'),l=$('l-err');var t=tx('Помилка: {0}',ev.message);if(r)r.textContent=t;if(l)l.textContent=t});
-  $('f-reg').addEventListener('submit',async function(e){
+  $('f-reg').addEventListener('submit',function(e){
     e.preventDefault();
     var nick=$('r-nick').value.trim(),mail=$('r-mail').value.trim().toLowerCase(),pass=$('r-pass').value,err=$('r-err');
     if(!/^[\p{L}0-9_\-]{3,16}$/u.test(nick))return err.textContent=tx('Нікнейм: 3–16 символів, літери, цифри, _ або -, без пробілів.');
     if(!/^\S+@\S+\.\S+$/.test(mail))return err.textContent=tx('Введи коректний e-mail.');
     if(pass.length<8)return err.textContent=tx('Пароль має містити щонайменше 8 символів.');
     if(!$('r-terms').checked)return err.textContent=tx('Підтвердь вік і правила, щоб продовжити.');
-    err.textContent='Створюємо акаунт...';
-    try{
-      var d=await FX_API.request('/api/auth/register','POST',{nick:nick,email:mail,password:pass,country:$('r-country').value});
-      FX_API.token=d.token;LS.set('fx_token',d.token);
-      var u=Object.assign({pass:'server',mail:mail,v2:1,level:1,elo:0,game:null,avatar:null},d.user,d.state||{});
-      u.mail=mail;u.pass='server';mem.users=[u];mem.session=u.nick;save();
-      err.textContent='';show('v-connect');
-    }catch(ex){err.textContent=ex.message;}
+    var dup=mem.users.some(function(u){return u.nick.toLowerCase()===nick.toLowerCase()||u.mail===mail});
+    if(dup)return err.textContent=tx('Такий нікнейм або e-mail уже зареєстровано.');
+    mem.users.push({nick:nick,mail:mail,pass:btoa(unescape(encodeURIComponent(pass))),country:$('r-country').value,v2:1,level:1,elo:0,game:null,avatar:null});
+    mem.session=nick;save();err.textContent='';show('v-connect');
   });
 
   /* ---------- guest ---------- */
@@ -584,18 +559,12 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
     mem.session=n;save();show('v-connect');
   };
   /* ---------- login ---------- */
-  $('f-login').addEventListener('submit',async function(e){
+  $('f-login').addEventListener('submit',function(e){
     e.preventDefault();
-    var id=$('l-id').value.trim(),password=$('l-pass').value;
-    $('l-err').textContent='Підключаємось...';
-    try{
-      var d=await FX_API.request('/api/auth/login','POST',{identifier:id,password:password});
-      FX_API.token=d.token;LS.set('fx_token',d.token);
-      var u=Object.assign({pass:'server'},d.user,d.state||{});
-      u.pass='server';u.mail=d.user.mail||d.user.email||'';
-      mem.users=[u];mem.session=u.nick;save();
-      $('l-err').textContent='';show(u.game?'v-profile':'v-connect');
-    }catch(ex){$('l-err').textContent=ex.message;}
+    var id=$('l-id').value.trim().toLowerCase(),pass=btoa(unescape(encodeURIComponent($('l-pass').value)));
+    var u=mem.users.filter(function(x){return x.nick.toLowerCase()===id||x.mail===id})[0];
+    if(!u||u.pass!==pass)return $('l-err').textContent=tx('Невірний нікнейм, e-mail або пароль.');
+    mem.session=u.nick;save();$('l-err').textContent='';show(u.game?'v-profile':'v-connect');
   });
 
   /* ---------- connect game ---------- */
@@ -616,7 +585,8 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
     save();err.textContent='';['s-id','s-nick'].forEach(function(k){$(k).value=''});show('v-profile');
   });
   $('skip').onclick=function(){show('v-profile')};
-  $('g-open').onclick=function(){location.href=gameLink('faceit=link')};
+  $('g-url').value='';
+    $('g-open').onclick=function(){$('g-err').textContent='';launchGame(function(){return gameLink('faceit=link')},$('g-err'))};
   $('g-pull').onclick=function(){
     var p=LS.get('fx_game_profile'),err=$('s-err'),u=me();
     var id=p?String(p.id).replace(/\D/g,''):'';
@@ -626,6 +596,7 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
     save();err.textContent='';show('v-profile');
   };
   $('to-connect').onclick=function(){show('v-connect')};
+  $('go-game').onclick=function(){location.href=gameLink('faceit=link')};
 
   /* ---------- avatar upload ---------- */
   $('av-btn').onclick=function(){$('av-file').click()};
@@ -703,6 +674,7 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
       '<p class="sub">'+tx('Акаунт гри не підключено.')+'</p><button class="btn small" id="st-relink" type="button">'+tx('Підключити акаунт гри')+'</button>';
     $('st-priv').innerHTML=toggles(TOG.priv);
     $('st-url').value=gameUrl();$('st-url-msg').textContent='';
+    var gv=LS.get('fx_game_version');$('st-ver').textContent=tx('Версія гри')+': '+(gv?String(gv):tx('невідома (натисни «Зайти в гру», потім «Передати акаунт у Faceit»)'))+' · '+tx('Версія Faceit')+': '+FVER;
     $('st-notif').innerHTML=toggles(TOG.notif);
   }
   $('v-settings').addEventListener('change',function(e){
@@ -720,7 +692,7 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
   $('f-url').addEventListener('submit',function(e){
     e.preventDefault();var v=$('st-url').value.trim();
     if(!v)return $('st-url-msg').textContent=tx('Введи назву файлу або посилання.');
-    LS.set('fx_gameurl',v);$('st-url-msg').textContent=tx('Збережено.');
+    v=fixUrl(v);LS.set('fx_gameurl_manual',(v===DEFGAME||v===gameUrl()&&!LS.get('fx_gameurl_manual'))?'':v);$('st-url').value=v;$('st-url-msg').textContent=tx('Збережено.');
   });
   $('f-mail').addEventListener('submit',function(e){
     e.preventDefault();var u=me(),m=$('st-mail').value.trim().toLowerCase(),o=$('st-mail-msg');o.className='err';
@@ -738,7 +710,7 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
   $('f-del').addEventListener('submit',function(e){
     e.preventDefault();var u=me();
     if($('del-nick').value.trim()!==u.nick)return $('del-msg').textContent=tx('Нік не збігається. Введи його точно, як у профілі.');
-    mem.users=mem.users.filter(function(x){return x!==u});mem.session=null;FX_API.token='';LS.set('fx_token','');save();show('v-auth');
+    mem.users=mem.users.filter(function(x){return x!==u});mem.session=null;save();show('v-auth');
   });
 
   /* ---------- XP, missions, tournaments ---------- */
@@ -771,13 +743,55 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
   }
   function tourFor(lv,q){if(q)return{id:'q'+lv,lv:lv,n:'Катка з ботами',map:['ARENA','DEPOT','MEDINA','DUNE'][lv%4],prize:1000,xp:20+5*lv};return{id:'t'+lv,lv:lv,n:TNAMES[lv-1],map:['ARENA','DEPOT','MEDINA','DUNE'][lv%4],prize:1000,xp:50+10*lv}}
   function myTours(u){var L=u.game?u.level:1,a=[];[L-1,L,L+1].forEach(function(x){if(x>=1&&x<=10)a.push(tourFor(x))});return a}
-  function gameUrl(){return LS.get('fx_gameurl')||'FragX.html'}
-  function gameLink(params){var g=gameUrl();return g+(g.indexOf('?')<0?'?':'&')+params+'&return='+encodeURIComponent(location.href.split('#')[0])}
+  var GAMEBASE=null;
+  function gameUrl(){var m=LS.get('fx_gameurl_manual');return (typeof m==='string'&&m.trim())?m.trim():(GAMEBASE||DEFGAME)}
+  function fixUrl(v){v=String(v||'').trim();if(!v)return '';if(/^(https?:|file:|\.{0,2}\/)/i.test(v)||/\.html?($|[?#])/i.test(v))return v;if(/^[\w-]+(\.[\w-]+)+(\/|$)/.test(v))return 'https://'+v;return v}
+  /* Шукаємо справжню гру на сервері: відкривати треба саме її, а не цю сторінку Faceit */
+  var GCAND=['https://fragx-server.onrender.com/','/FragX.html','/game','/game.html','/play','/public/FragX.html','FragX.html','/index.html'];
+  function peekBig(url,cb){
+    var done=false;function fin(ok,head){if(!done){done=true;cb(ok,head||'')}}
+    try{fetch(url,{cache:'no-store',headers:{Range:'bytes=0-65535'}}).then(function(r){
+      if(!r.ok)return fin(false);
+      if(!r.body||!r.body.getReader)return r.text().then(function(t){fin(true,t.slice(0,65536))},function(){fin(false)});
+      var rd=r.body.getReader(),acc='',dec=new TextDecoder();
+      (function pump(){rd.read().then(function(x){
+        if(x.value)acc+=dec.decode(x.value,{stream:true});
+        if(x.done||acc.length>=65536){try{rd.cancel()}catch(e){}fin(true,acc)}else pump()},function(){fin(acc?true:false,acc)})})();
+    },function(){fin(false)})}catch(e){fin(false)}
+  }
+  function isGame(head){return /<title>[^<]*Competitive/i.test(head)||(/id="start"/.test(head)&&!/<title>\s*FragX Faceit/i.test(head))}
+  function resolveGame(cb){
+    var man=LS.get('fx_gameurl_manual');
+    if(typeof man==='string'&&man.trim()||GAMEBASE)return cb(true);
+    var cached=LS.get('fx_gameurl3');if(typeof cached==='string'&&cached){GAMEBASE=cached;return cb(true)}
+    if(location.protocol==='file:'||!window.fetch)return cb(true);
+    var i=0;(function next(){
+      if(i>=GCAND.length)return cb(false);
+      var c=GCAND[i++],abs;try{abs=new URL(c,location.href)}catch(e){return next()}
+      if(abs.origin!==location.origin){GAMEBASE=abs.href;return cb(true)}
+      peekBig(abs.href,function(ok,head){if(ok&&isGame(head)){GAMEBASE=c;LS.set('fx_gameurl3',c);cb(true)}else next()});
+    })();
+  }
+  function launchGame(href,errEl,onFail){
+    var NOGAME='Гру не знайдено на сервері. Завантаж FragX.html у GitHub і дочекайся оновлення Render, потім відкрий https://fragx-server.onrender.com/FragX.html — там має бути гра.';
+    function fail(){if(onFail)onFail();setTimeout(function(){[errEl,$('xp-msg'),$('s-err'),$('g-err')].forEach(function(e){if(e&&e.offsetParent!==null)e.textContent=tx(NOGAME)})},0)}
+    resolveGame(function(ok){
+      if(!ok)return fail();
+      var h=typeof href==='function'?href():href,abs;
+      try{abs=new URL(h,location.href)}catch(e){return fail()}
+      if(abs.origin===location.origin&&abs.pathname===location.pathname)return fail();
+      location.href=abs.href;
+    });
+  }
+
+  function gameLink(params){var g=fixUrl(gameUrl());return g+(g.indexOf('?')<0?'?':'&')+params+'&return='+encodeURIComponent(location.href.split('#')[0])}
   function matchUrl(u,m){if(!m.k){m.k=rnd(16);save()}return gameLink((m.room?'faceit=mp&room='+m.room+'&side='+m.side:'faceit=match')+'&match='+m.id+'&k='+m.k+'&lang='+lang+'&lvl='+m.lv+'&rounds='+ROUNDS+'&mode=bomb&pid='+u.game.id+'&nick='+encodeURIComponent(u.game.nick))}
-  function startMatch(u,lv,x){var m={id:Date.now().toString(36),lv:lv,k:rnd(16)};if(x)Object.assign(m,x);u.match=m;if(!x)u.tj.push(m.id);save();location.href=matchUrl(u,m)}
+  function startMatch(u,lv,x){var m={id:Date.now().toString(36),lv:lv,k:rnd(16)};if(x)Object.assign(m,x);u.match=m;if(!x)u.tj.push(m.id);save();
+    launchGame(function(){return matchUrl(u,m)},null,function(){u.match=null;if(!x){var i=u.tj.indexOf(m.id);if(i>=0)u.tj.splice(i,1)}save();renderTour();var xm=$('xp-msg');if(xm)xm.textContent=tx('Не вдалося відкрити гру. Вкажи правильне посилання на гру (у «Налаштуваннях» або в полі вище) і спробуй ще раз.')})}
   function parseCode(s){try{return JSON.parse(atob(String(s).trim()))}catch(e){return null}}
   function finishMatch(u,a,b,st){
     rollSeason(u);var m=u.match;
+    if(m&&m.bt){botResult(u,m,a,b,st);return}
     if(m.pt||m.pvp||m.tm){
       var nm=m.tm?'Командний турнір':'Турнір «'+String(m.pvp||(u.pt?u.pt.name:'')).replace(/[<>&"]/g,'')+'»',tmsg='';
       if(m.pvp){u.used=(u.used||[]).concat(m.id).slice(-50)}
@@ -816,12 +830,12 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
   function renderMatch(u){
     var h='',m=u.match,l=u.last;
     if(m){
-      var t=m.tm?{n:tx('Командний турнір')}:m.pt||m.pvp?{n:tx('турнір «{0}»',esc(m.pvp||(u.pt?u.pt.name:'')))}:tourFor(m.lv,m.q);
+      var t=m.bt?{n:(BOTT.filter(function(x){return x.L===m.bt})[0]||{n:'Турнір'}).n}:m.tm?{n:tx('Командний турнір')}:m.pt||m.pvp?{n:tx('турнір «{0}»',esc(m.pvp||(u.pt?u.pt.name:'')))}:tourFor(m.lv,m.q);
       h='<div class="bt"><div class="hd">'+lvlBadge(m.lv)+'<div><b>'+tx('Матч: {0}',m.pt||m.pvp||m.tm?t.n:tx(t.n))+'</b><small>'+(m.room?tx('Онлайн, кімната {0}, до 5 перемог',m.room.toUpperCase()):tx('13 раундів, закладка, до 7 перемог'))+'</small></div></div>'+
-        '<p class="hint" style="text-align:left">'+tx('Зіграй матч у грі й залишайся там. Потім сам зайди сюди: результат підтягнеться, або встав код з гри.')+' '+tx(m.pt||m.pvp||m.tm?'У турнірі ELO не змінюється.':'Поразка забирає рівень.')+'</p>'+
+        '<p class="hint" style="text-align:left">'+tx('Зіграй матч у грі й залишайся там. Потім сам зайди сюди: результат підтягнеться, або встав код з гри.')+' '+tx(m.pt||m.pvp||m.tm||m.bt?'У турнірі ELO не змінюється.':'Поразка забирає рівень.')+'</p>'+
         '<div class="row"><button class="btn sm2" data-mgo="1">'+tx('Повернутись у гру')+'</button><button class="btn ghost sm2" data-mchk="1">'+tx('Перевірити результат')+'</button></div>'+
         '<label class="f" for="m-code">'+tx('Код результату з гри')+'<input type="text" id="m-code" autocomplete="off" placeholder="'+tx('Якщо сам не підтягнувся')+'"></label>'+
-        '<div class="row"><button class="btn ghost sm2" data-mcode="1">'+tx('Ввести код')+'</button><button class="btn ghost sm2" data-mff="1">'+tx('Здатись (поразка)')+'</button></div>'+
+        '<div class="row"><button class="btn ghost sm2" data-mcode="1">'+tx('Ввести код')+'</button><button class="btn ghost sm2" data-mff="1">'+tx('Здатись (поразка)')+'</button></div>'+'<div class="row"><button class="btn ghost sm2" data-mcancel="1">'+tx('Скасувати матч (без штрафу)')+'</button></div>'+
         '<p class="err" id="m-err" role="alert"></p></div>';
     }else if(l){
       h='<div class="bt"><div class="hd">'+lvlBadge(l.to)+'<div><b>'+tx(l.win?'Перемога {0}:{1}':'Поразка {0}:{1}',l.a,l.b)+'</b><small>'+nameT(l.n)+'</small></div><div class="reward">'+
@@ -845,7 +859,7 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
     renderMatch(u);renderQuick(u);renderPt(u);syncWatch();
     $('trn-list').innerHTML=myTours(u).map(function(t){
       var S=botStats(t.lv),pl=u.game?u.level:1,btn;
-      if(!u.game)btn='<button class="btn ghost sm2" disabled>'+tx('Підключи акаунт гри')+'</button>';
+      if(!u.game)btn='<button class="btn sm2" data-golink="1">'+tx('Зайти в гру')+'</button>';
       else if(u.match)btn='<button class="btn ghost sm2" disabled>'+tx('Спершу заверши поточний матч')+'</button>';
       else btn='<button class="btn sm2" data-play="'+t.lv+'">'+tx('Грати в грі')+'</button>';
       return '<div class="trn"><div class="top2"><div class="ti"><b>'+tx(t.n)+'</b><small>'+tx('Рівень {0}',t.lv)+tx(t.lv===pl?' · твій рівень':t.lv>pl?' · виклик':' · розминка')+'</small></div><span class="reward">'+tx('{0} монет',num(t.prize))+'</span></div>'+
@@ -855,13 +869,15 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
     $('v-tour').addEventListener('click',function(e){
     var el=e.target.closest?e.target.closest('button'):null;if(!el)return;var u=me();ensure(u);
     if(el.disabled)return;
+    if(el.getAttribute('data-golink')){location.href=gameLink('faceit=link');return}
     if(el.getAttribute('data-qplay')){if(u.game&&!u.match)startMatch(u,Math.max(1,Math.min(10,+$('q-lv').value||1)),{q:1});return}
     if(ptClick(u,el))return;
     if(el.getAttribute('data-invjoin')){var ie=joinInvite(u,$('inv-code').value);$('inv-err').textContent=ie;return}
     var pv=el.getAttribute('data-play');
     if(pv){if(u.game&&!u.match)startMatch(u,+pv);return}
     if(u.match){
-      if(el.getAttribute('data-mgo')){location.href=matchUrl(u,u.match);return}
+      if(el.getAttribute('data-mgo')){launchGame(function(){return matchUrl(u,u.match)},$('m-err'));return}
+      if(el.getAttribute('data-mcancel')){var cm=u.match;u.match=null;var ci=u.tj.indexOf(cm.id);if(ci>=0)u.tj.splice(ci,1);save();renderTour();return}
       var mc=el.getAttribute('data-mcode')?($('m-code').value.trim()):'',ok;
       if(el.getAttribute('data-mff')){finishMatch(u,0,u.match.need||NEED);renderTour();return}
       if(el.getAttribute('data-mchk')||el.getAttribute('data-mcode')){
@@ -871,15 +887,15 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
       }
     }
     var bs=el.getAttribute('data-bstart'),bp=el.getAttribute('data-bplay');
-    if(bs){botStart(u,+bs);renderTour();return}
-    if(bp){botPlay(u,+bp);renderTour();return}
+    if(bs){if(u.match||!u.game)return;botStart(u,+bs);botPlay(u,+bs);return}
+    if(bp){botPlay(u,+bp);return}
     var c=el.getAttribute('data-claim');
     if(c){var m=MISSIONS.filter(function(x){return x.id===c})[0];if(m&&m.ok(u)&&!u.cl[c]){u.cl[c]=1;addXp(u,m.xp);renderTour();var mm=$('xp-msg');if(!mm.textContent)mm.textContent='+'+m.xp+' XP'}}
   });
   /* ---------- quick match with bots ---------- */
   function renderQuick(u){
     var lv=Math.max(1,Math.min(10,+u.qlv||(u.game?u.level:1))),S=botStats(lv),btn;
-    if(!u.game)btn='<button class="btn ghost sm2" disabled>'+tx('Підключи акаунт гри')+'</button>';
+    if(!u.game)btn='<button class="btn sm2" data-golink="1">'+tx('Зайти в гру')+'</button>';
     else if(u.match)btn='<button class="btn ghost sm2" disabled>'+tx('Спершу заверши поточний матч')+'</button>';
     else btn='<button class="btn sm2" data-qplay="1">'+tx('Грати катку')+'</button>';
     var opts='';for(var i=1;i<=10;i++)opts+='<option value="'+i+'"'+(i===lv?' selected':'')+'>'+tx('Рівень {0}',i)+(u.game&&i===u.level?tx(' (твій)'):'')+'</option>';
@@ -985,7 +1001,7 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
       if((v=el.getAttribute('data-ptw'))){var q=v.split(','),mt=P.rounds[+q[0]]&&P.rounds[+q[0]][+q[1]];if(mt&&mt.w==null){mt.w=q[2]==='a'?mt.a:mt.b;ptAuto(u)}renderTour();return true}
       if((v=el.getAttribute('data-ptinv'))){var y=v.split(',');if(P.rounds[+y[0]]&&P.rounds[+y[0]][+y[1]])inviteOf(u,+y[0],+y[1]);renderTour();return true}
       if((v=el.getAttribute('data-ptonline'))){var o=v.split(','),om=P.rounds[+o[0]]&&P.rounds[+o[0]][+o[1]];
-        if(om&&om.w==null&&u.game&&!u.match){var inv=inviteOf(u,+o[0],+o[1]),mm=onlineMatch(u,inv,P.pl[om.a].me?'a':'b',{r:+o[0],i:+o[1]});u.match=mm;save();location.href=matchUrl(u,mm)}return true}
+        if(om&&om.w==null&&u.game&&!u.match){var inv=inviteOf(u,+o[0],+o[1]),mm=onlineMatch(u,inv,P.pl[om.a].me?'a':'b',{r:+o[0],i:+o[1]});u.match=mm;save();launchGame(function(){return matchUrl(u,mm)},null,function(){u.match=null;save();renderTour()})}return true}
       if((v=el.getAttribute('data-ptplay'))){
         var z=v.split(','),m2=P.rounds[+z[0]]&&P.rounds[+z[0]][+z[1]];
         if(m2&&m2.w==null&&u.game&&!u.match)startMatch(u,u.level,{pt:{r:+z[0],i:+z[1]}});return true}
@@ -1012,25 +1028,34 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
     $('xp-msg').textContent='';
   }
   function botPlay(u,L){
-    var run=botRun(u,L),T=BOTT.filter(function(x){return x.L===L})[0];
-    if(!run||run.st!=='active')return;
-    var pl=u.game?u.level:1,q=winP(pl,L),me_=0,bot=0;
-    while(me_<5&&bot<5){if(Math.random()<q)me_++;else bot++}
-    var won=me_>bot,name=run.bots[run.r];
-    run.res.push({rd:RND[run.r],bot:name,me:me_,b:bot,won:won});
-    if(won){
-      var gain=10+5*L;
-      run.r++;
-      if(run.r>=3){run.st='won';u.coins=(u.coins||0)+T.coins;addXp(u,gain+T.xp,tx('Турнір виграно! +{0} XP і {1} монет',gain+T.xp,num(T.coins)));}
-      else addXp(u,gain,tx('Перемога {0}:{1} над {2} (+{3} XP)',me_,bot,name,gain));
-    }else{run.st='lost';save();$('xp-msg').textContent=tx('Поразка {0}:{1} від {2}. Спробуй ще раз.',me_,bot,name)}
-    save();
+    var run=botRun(u,L);
+    if(!run||run.st!=='active'||u.match||!u.game)return false;
+    startMatch(u,L,{bt:L,rd:run.r,bot:run.bots[run.r]});return true;
+  }
+  /* результат реального матчу в грі застосовується до сітки турніру з ботами */
+  function botResult(u,m,a,b,st){
+    var L=m.bt,run=botRun(u,L),T=BOTT.filter(function(x){return x.L===L})[0],won=a>b,msg='';
+    u.match=null;
+    if(run&&run.st==='active'&&T){
+      var name=run.bots[run.r]||m.bot||'Bot';
+      run.res.push({rd:RND[run.r],bot:name,me:a,b:b,won:won});
+      if(won){
+        var gain=10+5*L;run.r++;
+        if(run.r>=3){run.st='won';u.coins=(u.coins||0)+T.coins;msg=tx('Турнір виграно! +{0} XP і {1} монет',gain+T.xp,num(T.coins));addXp(u,gain+T.xp,msg)}
+        else{msg=tx('Перемога {0}:{1} над {2} (+{3} XP)',a,b,name,gain);addXp(u,gain,msg)}
+      }else{run.st='lost';msg=tx('Поразка {0}:{1} від {2}. Спробуй ще раз.',a,b,name)}
+    }
+    u.last={n:T?T.n:'Турнір',lv:L,a:a,b:b,win:won,pt:1,from:u.level,to:u.level,d:0,prize:0,st:st};
+    u.hist=u.hist||[];u.hist.unshift({n:(T?T.n:'Турнір')+' · '+tx(RND[Math.min(2,(run&&run.res.length?run.res.length-1:0))]||''),a:a,b:b,win:won,prize:0,from:u.level,to:u.level,d:0,ts:Date.now(),st:st});u.hist=u.hist.slice(0,20);
+    var sb=afterMatch(u,won,st);save();
+    var xm=$('xp-msg');if(xm)xm.textContent=msg+(sb?' · '+tx('Серія! +{0} монет',sb):'');
   }
   function renderBots(u){
     var pl=u.game?u.level:1;
     $('bot-list').innerHTML=BOTT.map(function(T){
       var run=botRun(u,T.L),S=botStats(T.L),p=Math.round(winP(pl,T.L)*100),btn;
-      if(!u.game)btn='<button class="btn ghost sm2" disabled>'+tx('Підключи акаунт гри')+'</button>';
+      if(!u.game)btn='<button class="btn sm2" data-golink="1">'+tx('Зайти в гру')+'</button>';
+      else if(u.match)btn='<button class="btn ghost sm2" disabled>'+tx('Спершу заверши поточний матч')+'</button>';
       else if(!run||run.st==='idle')btn='<button class="btn sm2" data-bstart="'+T.L+'">'+tx('Почати турнір')+'</button>';
       else if(run.st==='active')btn='<button class="btn sm2" data-bplay="'+T.L+'">'+tx('Грати: {0} проти {1}',tx(RND[run.r]),run.bots[run.r])+'</button>';
       else if(run.st==='won')btn='<button class="btn ghost sm2" data-bstart="'+T.L+'">'+tx('Переможець! Грати ще раз')+'</button>';
@@ -1304,7 +1329,7 @@ function fxSign(key,r){var msg=['fx1',r.match,r.side||'',r.a,r.b,r.k,r.d,r.hs,r.
     if(!side)return tx('Це запрошення не для твого ID гравця.');
     u.used=u.used||[];if(u.used.indexOf(v.id)>=0)return tx('Цей матч уже зіграно.');
     v.name=String(v.name||'').replace(/[<>&"]/g,'').slice(0,24);
-    u.match=onlineMatch(u,v,side);save();location.href=matchUrl(u,u.match);return '';
+    var om2=onlineMatch(u,v,side);u.match=om2;save();launchGame(function(){return matchUrl(u,om2)},$('inv-err'),function(){u.match=null;save();renderTour()});return '';
   }
   $('n-shop').onclick=function(){show('v-shop')};
   $('n-team').onclick=function(){show('v-team')};
@@ -1322,24 +1347,12 @@ function fxSign(key,r){var msg=['fx1',r.match,r.side||'',r.a,r.b,r.k,r.d,r.hs,r.
   var viaLink=false;
   (function(){var h=location.hash;if(h.indexOf('#fxlink=')!==0)return;
     try{var p=JSON.parse(decodeURIComponent(escape(atob(h.slice(8)))));
-      if(p&&/^[1-9]\d{7}$/.test(String(p.id))&&p.nick){LS.set('fx_game_profile',{id:String(p.id),nick:String(p.nick).slice(0,16)});viaLink=true}}catch(e){}
+      if(p&&/^[1-9]\d{7}$/.test(String(p.id))&&p.nick){LS.set('fx_game_profile',{id:String(p.id),nick:String(p.nick).slice(0,16)});if(p.v)LS.set('fx_game_version',String(p.v).slice(0,24));viaLink=true}}catch(e){}
     try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}})();
-  async function bootFaceit(){
-    if(FX_API.token){
-      try{
-        var d=await FX_API.request('/api/auth/me','GET');
-        var u=Object.assign({pass:'server'},d.user,d.state||{});
-        u.pass='server';u.mail=d.user.mail||d.user.email||'';
-        mem.users=[u];mem.session=u.nick;
-        LS.set('fx_users',mem.users);LS.set('fx_session',mem.session);
-      }catch(e){FX_API.token='';LS.set('fx_token','');}
-    }
-    applyStatic();
-    var u=me();
-    show(u?(u.game?(location.hash.indexOf('#fxres=')===0?(u.match&&u.match.tm?'v-team':'v-tour'):'v-profile'):'v-connect'):'v-auth');
-    if(viaLink&&u&&!u.game)$('g-pull').click();
-  }
-  bootFaceit();
+  applyStatic();
+  var u=me();
+  show(u?(u.game?(location.hash.indexOf('#fxres=')===0?(u.match&&u.match.tm?'v-team':'v-tour'):'v-profile'):'v-connect'):'v-auth');
+  if(viaLink&&u&&!u.game)$('g-pull').click();
 })();
 </script>
 </body>
