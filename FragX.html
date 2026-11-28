@@ -6797,15 +6797,26 @@ function report(adm){FX.sent=true;if(adm||FX.taint||cheats()){show(L('taint'));b
   LS.set('fx_match_result',res);if(PVP&&MP.room)MP.room.presence({fxr:res}).catch(function(){});
   var code=b64(res);var n=document.getElementById('enew');if(n)n.style.display='none';
   show(L('done',a,b));btn(L('back'),function(){back('fxres='+encodeURIComponent(code))});
+  setTimeout(function(){back('fxres='+encodeURIComponent(code))},7000);
   var i=document.createElement('input');i.readOnly=true;i.value=code;i.setAttribute('aria-label',L('code'));i.title=L('code');i.style.cssText='width:100%;margin-top:6px;background:#0d0e11;color:#8d93a0;border:1px solid #2b2f37;border-radius:6px;padding:6px';i.onclick=function(){i.select()};row.appendChild(i)}
 
 function startGame(){box.setAttribute('data-off','');
   if(PVP){var want=SIDE==='a'?'T':'CT',oSide=sideSelect;sideSelect=function(cb){sideSelect=oSide;oSide(cb);setTimeout(function(){sdPick(want)},400)};mpPlay()}
-  else{CFG.gm='bomb';document.getElementById('start').click()}}
+  else{CFG.gm='bomb';var oS=sideSelect;sideSelect=function(cb){sideSelect=oS;oS(cb);setTimeout(function(){sdPick(Math.random()<.5?'T':'CT')},400)};document.getElementById('start').click()}}
 
-if(!PVP){show(L('match',LVL));btn(L('play'),startGame);btn(L('back'),function(){back('')},true);return}
+function manual(){show(L('match',LVL));btn(L('play'),startGame);btn(L('back'),function(){back('')},true)}
+if(!PVP){manual();
+  /* автозапуск матчу: кнопка «Грати» лишається запасною, якщо гра не стартувала */
+  var tries=0,ia=setInterval(function(){
+    if(started||FX.sent){clearInterval(ia);return}
+    if(++tries<3||connBusy||sideSel)return;
+    clearInterval(ia);startGame();
+    setTimeout(function(){if(!started&&!FX.sent){box.removeAttribute('data-off');manual()}},9000)},600);
+  return}
 var t0=Date.now(),joined=false,state='';
-function paint(s){if(s===state)return;state=s;show(L('mp',ROOM.toUpperCase())+' · '+L(s));if(s==='ready'||s==='wait')btn(L('play'),startGame);btn(L('back'),function(){back('')},true)}
+var autoGo=false;
+function paint(s){if(s===state)return;state=s;show(L('mp',ROOM.toUpperCase())+' · '+L(s));if(s==='ready'||s==='wait')btn(L('play'),startGame);btn(L('back'),function(){back('')},true);
+  if(s==='ready'&&!autoGo){autoGo=true;setTimeout(function(){if(!started&&!FX.sent)startGame()},1500)}}
 paint('conn');
 var iv2=setInterval(function(){if(started||FX.sent){clearInterval(iv2);return}
   if(!MP.api){if(Date.now()-t0>20000)paint('off');return}
