@@ -6737,6 +6737,7 @@ function fxSign(key,r){var msg=['fx1',r.match,r.side||'',r.a,r.b,r.k,r.d,r.hs,r.
  return fxSha(k.map(function(x){return x^92}).concat(fxSha(k.map(function(x){return x^54}).concat(fxBytes(msg))))).map(function(x){return(256+x).toString(16).slice(1)}).join('')}
 var Q;try{Q=new URLSearchParams(location.search)}catch(e){return}
 var mode=Q.get('faceit'),LS={get:function(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+var GVER='2026.11.28-3';try{localStorage.setItem('fx_game_version',JSON.stringify(GVER))}catch(e){}
 var LANG=Q.get('lang')||'uk',TXT={
  title:['FragX Faceit','FragX Faceit','FragX Faceit','FragX Faceit','FragX Faceit'],
  link:['Передати акаунт у Faceit','Send account to Faceit','Wyślij konto do Faceit','Konto an Faceit senden','Odeslat účet do Faceit'],
@@ -6769,7 +6770,7 @@ setInterval(sync,2000);
 var box,msg,row,hidden=false;
 function ui(){if(box)return;box=document.createElement('div');box.id='fxbr';
   box.style.cssText='position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:99999;width:min(420px,calc(100vw - 20px));box-sizing:border-box;background:#16181d;color:#eceef2;border:1px solid #e5202e;border-radius:10px;padding:12px 14px;font:14px/1.45 system-ui,sans-serif;text-align:center;pointer-events:auto';
-  box.innerHTML='<b style="letter-spacing:.06em">'+L('title')+'</b><div class="fxm"></div><div class="fxr" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px"></div>';
+  box.innerHTML='<b style="letter-spacing:.06em">'+L('title')+' · v'+GVER+'</b><div class="fxm"></div><div class="fxr" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px"></div>';
   var st=document.createElement('style');st.textContent='body>#fxbr#fxbr:not([data-off]){display:block!important}body>#fxbr#fxbr[data-off]{display:none!important}';document.head.appendChild(st);
   document.body.appendChild(box);msg=box.querySelector('.fxm');row=box.querySelector('.fxr')}
 function btn(text,fn,ghost){var b=document.createElement('button');b.type='button';b.textContent=text;b.style.cssText='font:700 14px system-ui;padding:8px 14px;border-radius:7px;cursor:pointer;color:#fff;border:1px solid #e5202e;background:'+(ghost?'transparent':'#e5202e');b.onclick=function(e){e.stopPropagation();fn()};row.appendChild(b);return b}
@@ -6777,7 +6778,7 @@ function show(text){ui();box.removeAttribute('data-off');msg.textContent=text;ro
 function toast(text){var d=document.createElement('div');d.textContent=text;d.style.cssText='position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:99999;background:#16181d;color:#3ddc84;border:1px solid #3ddc84;border-radius:8px;padding:8px 14px;font:700 14px system-ui';document.body.appendChild(d);setTimeout(function(){d.remove()},4000)}
 
 if(mode==='link'){var tick=function(){var a=acc();show(a?a.n+' · #'+a.id:L('noacc'));
-    if(a)btn(L('link'),function(){back('fxlink='+b64({id:String(a.id),nick:String(a.n).slice(0,16)}))});btn(L('hide'),function(){clearInterval(iv);box.setAttribute('data-off','')},true)},last,iv;
+    if(a)btn(L('link'),function(){back('fxlink='+b64({id:String(a.id),nick:String(a.n).slice(0,16),v:GVER}))});btn(L('hide'),function(){clearInterval(iv);box.setAttribute('data-off','')},true)},last,iv;
   tick();last=acc()&&acc().id;iv=setInterval(function(){var id=acc()&&acc().id;if(id!==last){last=id;tick()}},1000);return}
 if(mode!=='match'&&mode!=='mp')return;
 
