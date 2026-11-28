@@ -6756,7 +6756,7 @@ var LANG=Q.get('lang')||'uk',TXT={
  wallet:['Faceit: +{0} монет гри','Faceit: +{0} game coins','Faceit: +{0} monet gry','Faceit: +{0} Spielmünzen','Faceit: +{0} herních mincí']};
 function L(k,a,b){var i=['uk','en','pl','de','cs'].indexOf(LANG);return TXT[k][i<0?0:i].replace('{0}',a).replace('{1}',b)}
 function b64(o){return btoa(unescape(encodeURIComponent(JSON.stringify(o))))}
-function back(hash){try{var u=new URL(Q.get('return')||'FragX%20Faceit.html',location.href);if(!/^(https?|file):$/.test(u.protocol))return;u.hash=hash;location.href=u.href}catch(e){}}
+function back(hash){try{var u=new URL(Q.get('return')||'/FragX_Faceit.html',location.href);if(!/^(https?|file):$/.test(u.protocol))return;u.hash=hash;location.href=u.href}catch(e){}}
 function acc(){try{var a=curAccRaw();return a&&a.id?a:null}catch(e){return null}}
 
 /* профіль гри для Faceit + обмін монет Faceit на монети гри */
