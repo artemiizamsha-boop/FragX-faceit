@@ -743,6 +743,16 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
   function fixUrl(v){v=String(v||'').trim();if(!v)return '';if(/^(https?:|file:|\.{0,2}\/)/i.test(v)||/\.html?($|[?#])/i.test(v))return v;if(/^[\w-]+(\.[\w-]+)+(\/|$)/.test(v))return 'https://'+v;return v}
   /* якщо посилання на гру не задано, шукаємо FragX.html на тому ж сервері */
   var GCAND=['FragX.html','/FragX.html','/public/FragX.html','game.html','/game.html','index.html','/'];
+  /* читає лише початок файлу (до 4 КБ) і відразу обриває завантаження */
+  function peek(url,cb){
+    var done=false;function fin(ok,head){if(!done){done=true;cb(ok,head||'')}}
+    try{fetch(url,{cache:'no-store',headers:{Range:'bytes=0-3999'}}).then(function(r){
+      if(!r.ok)return fin(false);
+      if(!r.body||!r.body.getReader){try{r.body&&r.body.cancel&&r.body.cancel()}catch(e){}return fin(true,'')}
+      var rd=r.body.getReader();
+      rd.read().then(function(x){var t='';try{t=new TextDecoder().decode(x.value||new Uint8Array())}catch(e){}try{rd.cancel()}catch(e){}fin(true,t)},function(){fin(true,'')});
+    },function(){fin(false)})}catch(e){fin(false)}
+  }
   function probeGame(cb){
     var saved=LS.get('fx_gameurl');
     if((typeof saved==='string'&&saved.trim())||location.protocol==='file:'||!window.fetch)return cb();
@@ -750,11 +760,9 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
       if(i>=GCAND.length)return cb();
       var c=GCAND[i++],abs;try{abs=new URL(c,location.href)}catch(e){return next()}
       if(abs.pathname===location.pathname)return next();
-      fetch(abs.href,{cache:'no-store'}).then(function(r){
-        var ct=r.headers.get('content-type')||'';
-        if(r.ok&&/html/i.test(ct))return r.text().then(function(t){if(/faceit/i.test(t)&&/FragX Faceit/.test(t.slice(0,4000)))next();else{LS.set('fx_gameurl',c);cb()}});
-        next();
-      },next);
+      peek(abs.href,function(ok,head){
+        if(ok&&/<html|<!doctype/i.test(head)&&!/<title>\s*FragX Faceit/i.test(head)){LS.set('fx_gameurl',c);cb()}else next();
+      });
     })();
   }
   function launchGame(href,errEl,onFail){
@@ -763,7 +771,7 @@ select.langsel{width:auto;height:36px;padding:0 4px;font-size:13px;font-weight:7
       var h=typeof href==='function'?href():href,abs;
       try{abs=new URL(h,location.href)}catch(e){return fail()}
       if(location.protocol==='file:'||abs.origin!==location.origin){location.href=abs.href;return}
-      fetch(abs.href,{cache:'no-store'}).then(function(r){if(r.ok)location.href=abs.href;else fail()},function(){fail()});
+      peek(abs.href,function(ok){if(ok)location.href=abs.href;else fail()});
     });
   }
 
